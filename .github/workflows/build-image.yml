@@ -42,7 +42,7 @@ jobs:
           bash -n scripts/build-image.sh
           bash -n scripts/verify-image.sh
           bash -n scripts/install-build-deps.sh
-          shellcheck build/image-builder/build-image.sh scripts/build-image.sh scripts/verify-image.sh scripts/install-build-deps.sh
+          shellcheck -x build/image-builder/build-image.sh scripts/build-image.sh scripts/verify-image.sh scripts/install-build-deps.sh
 
       - name: Prepare temporary LUKS passphrase file
         env:

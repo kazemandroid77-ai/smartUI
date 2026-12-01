@@ -19,20 +19,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Restore host package cache
+      - name: Restore host and Debian package caches
         uses: actions/cache@v4
         with:
-          path: .cache/apt/archives
-          key: ubuntu-24.04-apt-v1-${{ hashFiles('build/image-builder/host-packages.txt') }}
+          path: |
+            .cache/apt/archives
+            .cache/mmdebstrap
+          key: ubuntu-24.04-image-deps-v1-${{ hashFiles('build/image-builder/host-packages.txt') }}
           restore-keys: |
-            ubuntu-24.04-apt-v1-
+            ubuntu-24.04-image-deps-v1-
 
       - name: Install build dependencies
         run: |
-          mkdir -p .cache/apt/archives/partial
-          sudo chown -R "$USER:$USER" .cache/apt
+          mkdir -p .cache/apt/archives/partial .cache/mmdebstrap
+          sudo chown -R "$USER:$USER" .cache
           bash scripts/install-build-deps.sh
-          sudo chown -R "$USER:$USER" .cache/apt
+          sudo chown -R "$USER:$USER" .cache
 
       - name: Validate shell scripts
         run: |

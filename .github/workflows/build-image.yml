@@ -1,0 +1,76 @@
+name: Smart UI OS experimental image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/real-image-builder]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-ui-os-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore host and Debian package caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/apt/archives
+            .cache/mmdebstrap
+          key: ubuntu-24.04-image-deps-v1-${{ hashFiles('build/image-builder/host-packages.txt') }}
+          restore-keys: |
+            ubuntu-24.04-image-deps-v1-
+
+      - name: Install build dependencies
+        run: |
+          mkdir -p .cache/apt/archives/partial .cache/mmdebstrap
+          sudo chown -R "$USER:$USER" .cache
+          bash scripts/install-build-deps.sh
+          sudo chown -R "$USER:$USER" .cache
+
+      - name: Validate shell scripts
+        run: |
+          bash -n build/image-builder/build-image.sh
+          bash -n scripts/build-image.sh
+          bash -n scripts/verify-image.sh
+          bash -n scripts/install-build-deps.sh
+          shellcheck -x build/image-builder/build-image.sh scripts/build-image.sh scripts/verify-image.sh scripts/install-build-deps.sh
+
+      - name: Prepare temporary LUKS passphrase file
+        env:
+          LUKS_PASSPHRASE: ${{ secrets.LUKS_PASSPHRASE }}
+        run: |
+          test -n "$LUKS_PASSPHRASE" || {
+            echo "::error::Set the repository Actions secret LUKS_PASSPHRASE."
+            exit 1
+          }
+          umask 077
+          printf '%s' "$LUKS_PASSPHRASE" > "$RUNNER_TEMP/luks-passphrase"
+          echo "LUKS_PASSPHRASE_FILE=$RUNNER_TEMP/luks-passphrase" >> "$GITHUB_ENV"
+
+      - name: Build raw disk image
+        run: |
+          sudo --preserve-env=LUKS_PASSPHRASE_FILE bash scripts/build-image.sh
+          sudo chown "$USER:$USER" output/smart-ui-os-amd64.img*
+
+      - name: Validate image structure
+        run: sudo bash scripts/verify-image.sh output/smart-ui-os-amd64.img
+
+      - name: Upload experimental artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-ui-os-amd64-unbooted-experimental
+          path: |
+            output/smart-ui-os-amd64.img
+            output/smart-ui-os-amd64.img.sha256
+            output/smart-ui-os-amd64.img.manifest.txt
+          retention-days: 7
+          if-no-files-found: error

@@ -50,8 +50,8 @@ pvcreate --yes /dev/mapper/smartui-crypt
 vgcreate smartui-vg /dev/mapper/smartui-crypt
 lvcreate --yes -l 100%FREE -n root smartui-vg
 mkfs.ext4 -F -L SMARTUI_ROOT /dev/smartui-vg/root
-mkdir -p "$MNT/boot/efi"
 mount /dev/smartui-vg/root "$MNT"
+mkdir -p "$MNT/boot/efi"
 mount "$LOOP"p2 "$MNT/boot"
 mount "$LOOP"p1 "$MNT/boot/efi"
 mmdebstrap --architectures=amd64 --variant=minbase --include=systemd-sysv,linux-image-amd64,grub-efi-amd64,grub-efi-amd64-bin,cryptsetup,cryptsetup-initramfs,lvm2,initramfs-tools,locales,network-manager,ca-certificates "$DEBIAN_SUITE" "$MNT" "$DEBIAN_MIRROR"

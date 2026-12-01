@@ -1,0 +1,12 @@
+# Ubuntu 24.04 host-side tools required to build and inspect the raw image.
+# Keep this manifest in sync with scripts/install-build-deps.sh and the builder.
+cryptsetup
+dosfstools
+e2fsprogs
+gdisk
+lvm2
+mmdebstrap
+parted
+shellcheck
+udev
+util-linux

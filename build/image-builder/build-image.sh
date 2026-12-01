@@ -4,6 +4,7 @@ IFS=$'\n\t'
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "Missing command: $1"; }
 ROOT="$(git rev-parse --show-toplevel)"
+# shellcheck source=build/image-builder/config.env
 source "$ROOT/build/image-builder/config.env"
 [[ -n "$IMAGE_PATH" ]] || fail "IMAGE_PATH is empty"
 [[ -n "$LUKS_PASSPHRASE_FILE" && -s "$LUKS_PASSPHRASE_FILE" ]] || fail "Set LUKS_PASSPHRASE_FILE to a non-empty protected file"
@@ -11,7 +12,7 @@ source "$ROOT/build/image-builder/config.env"
 [[ $EUID -eq 0 ]] || fail "Run as root"
 for c in truncate parted losetup udevadm mkfs.vfat mkfs.ext4 cryptsetup pvcreate vgcreate lvcreate mmdebstrap mount umount chroot blkid sha256sum; do need "$c"; done
 cd "$ROOT"
-mkdir -p "$(dirname "$IMAGE_PATH")"
+mkdir -p "$(dirname "$IMAGE_PATH")" "$ROOT/.cache/mmdebstrap"
 IMAGE_PATH="$(realpath -m "$IMAGE_PATH")"
 [[ ! -e "$IMAGE_PATH" ]] || fail "Refusing to overwrite existing image"
 WORK="$(mktemp -d)"
@@ -40,11 +41,11 @@ parted -s "$IMAGE_PATH" mkpart CRYPT 2561MiB 100%
 parted -s "$IMAGE_PATH" name 3 cryptroot
 LOOP="$(losetup --find --show --partscan "$IMAGE_PATH")"
 udevadm settle
-[[ -b "$LOOP"p1 && -b "$LOOP"p2 && -b "$LOOP"p3 ]] || fail "Loop partition devices unavailable"
-mkfs.vfat -F 32 -n SMARTUI_EFI "$LOOP"p1
-mkfs.ext4 -F -L SMARTUI_BOOT "$LOOP"p2
-cryptsetup luksFormat --type luks2 --batch-mode "$LOOP"p3 "$LUKS_PASSPHRASE_FILE"
-cryptsetup open "$LOOP"p3 smartui-crypt --key-file "$LUKS_PASSPHRASE_FILE"
+[[ -b "${LOOP}p1" && -b "${LOOP}p2" && -b "${LOOP}p3" ]] || fail "Loop partition devices unavailable"
+mkfs.vfat -F 32 -n SMARTUI_EFI "${LOOP}p1"
+mkfs.ext4 -F -L SMARTUI_BOOT "${LOOP}p2"
+cryptsetup luksFormat --type luks2 --batch-mode --key-file "$LUKS_PASSPHRASE_FILE" "${LOOP}p3"
+cryptsetup open "${LOOP}p3" smartui-crypt --key-file "$LUKS_PASSPHRASE_FILE"
 OPEN=1
 pvcreate --yes /dev/mapper/smartui-crypt
 vgcreate smartui-vg /dev/mapper/smartui-crypt
@@ -52,13 +53,13 @@ lvcreate --yes -l 100%FREE -n root smartui-vg
 mkfs.ext4 -F -L SMARTUI_ROOT /dev/smartui-vg/root
 mount /dev/smartui-vg/root "$MNT"
 mkdir -p "$MNT/boot/efi"
-mount "$LOOP"p2 "$MNT/boot"
-mount "$LOOP"p1 "$MNT/boot/efi"
-mmdebstrap --architectures=amd64 --variant=minbase --include=systemd-sysv,linux-image-amd64,grub-efi-amd64,grub-efi-amd64-bin,cryptsetup,cryptsetup-initramfs,lvm2,initramfs-tools,locales,network-manager,ca-certificates "$DEBIAN_SUITE" "$MNT" "$DEBIAN_MIRROR"
+mount "${LOOP}p2" "$MNT/boot"
+mount "${LOOP}p1" "$MNT/boot/efi"
+mmdebstrap --architectures=amd64 --variant=minbase --cache-dir="$ROOT/.cache/mmdebstrap" --include=systemd-sysv,linux-image-amd64,grub-efi-amd64,grub-efi-amd64-bin,cryptsetup,cryptsetup-initramfs,lvm2,initramfs-tools,locales,network-manager,ca-certificates "$DEBIAN_SUITE" "$MNT" "$DEBIAN_MIRROR"
 ROOT_UUID="$(blkid -s UUID -o value /dev/smartui-vg/root)"
-CRYPT_UUID="$(cryptsetup luksUUID "$LOOP"p3)"
-ESP_UUID="$(blkid -s UUID -o value "$LOOP"p1)"
-BOOT_UUID="$(blkid -s UUID -o value "$LOOP"p2)"
+CRYPT_UUID="$(cryptsetup luksUUID "${LOOP}p3")"
+ESP_UUID="$(blkid -s UUID -o value "${LOOP}p1")"
+BOOT_UUID="$(blkid -s UUID -o value "${LOOP}p2")"
 printf 'smartui-crypt UUID=%s none luks,initramfs\n' "$CRYPT_UUID" > "$MNT/etc/crypttab"
 cat > "$MNT/etc/fstab" <<EOF
 UUID=$ROOT_UUID / ext4 defaults,noatime 0 1

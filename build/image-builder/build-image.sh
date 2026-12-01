@@ -10,7 +10,7 @@ source "$ROOT/build/image-builder/config.env"
 [[ -n "$LUKS_PASSPHRASE_FILE" && -s "$LUKS_PASSPHRASE_FILE" ]] || fail "Set LUKS_PASSPHRASE_FILE to a non-empty protected file"
 [[ "$IMAGE_PATH" != /dev/* && "$IMAGE_PATH" != *".."* ]] || fail "IMAGE_PATH must be a safe file path"
 [[ $EUID -eq 0 ]] || fail "Run as root"
-for c in truncate parted losetup udevadm mkfs.vfat mkfs.ext4 cryptsetup pvcreate vgcreate lvcreate mmdebstrap mount umount chroot blkid sha256sum; do need "$c"; done
+for c in truncate parted losetup udevadm mkfs.vfat mkfs.ext4 cryptsetup pvcreate vgcreate lvcreate vgchange mmdebstrap mount umount chroot blkid sha256sum; do need "$c"; done
 cd "$ROOT"
 mkdir -p "$(dirname "$IMAGE_PATH")" "$ROOT/.cache/mmdebstrap"
 IMAGE_PATH="$(realpath -m "$IMAGE_PATH")"
@@ -18,6 +18,7 @@ IMAGE_PATH="$(realpath -m "$IMAGE_PATH")"
 WORK="$(mktemp -d)"
 LOOP=""
 OPEN=0
+VG_CREATED=0
 MNT="$WORK/root"
 cleanup() {
   set +e
@@ -25,6 +26,7 @@ cleanup() {
   mountpoint -q "$MNT/boot" && umount "$MNT/boot"
   for p in dev proc sys run; do mountpoint -q "$MNT/$p" && umount -R "$MNT/$p"; done
   mountpoint -q "$MNT" && umount "$MNT"
+  (( VG_CREATED )) && vgchange -an smartui-vg
   (( OPEN )) && cryptsetup close smartui-crypt
   [[ -n "$LOOP" ]] && losetup -d "$LOOP"
   rm -rf "$WORK"
@@ -49,8 +51,10 @@ cryptsetup open "${LOOP}p3" smartui-crypt --key-file "$LUKS_PASSPHRASE_FILE"
 OPEN=1
 pvcreate --yes /dev/mapper/smartui-crypt
 vgcreate smartui-vg /dev/mapper/smartui-crypt
+VG_CREATED=1
 lvcreate --yes -l 100%FREE -n root smartui-vg
 mkfs.ext4 -F -L SMARTUI_ROOT /dev/smartui-vg/root
+mkdir -p "$MNT"
 mount /dev/smartui-vg/root "$MNT"
 mkdir -p "$MNT/boot/efi"
 mount "${LOOP}p2" "$MNT/boot"

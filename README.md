@@ -15,10 +15,10 @@ Signing private keys must never be committed to this repository or stored on the
 
 ## Build status
 
-The repository currently contains the build plan and a GitHub Actions preflight workflow. It does **not** yet contain a bootable image. The image builder, signed UKI integration, first-boot storage expansion, and hardware/security test suite are still required.
+An experimental image-builder implementation is available on the `feature/real-image-builder` branch. It creates a raw GPT image with an unencrypted ESP and `/boot`, plus LUKS2/LVM/ext4 root storage. The image has not yet been built and boot-tested. First-boot enrollment and expansion, user provisioning, Secure Boot, QEMU/OVMF, and physical-hardware verification remain outstanding.
 
 See [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) for the architecture and release gates.
 
 ## CI
 
-The `Smart UI OS build preflight` workflow validates shell scripts on pushes and pull requests to `main`. A successful preflight is not a successful OS build and does not produce a flashable artifact.
+The `Smart UI OS build preflight` workflow validates the repository foundation. The experimental image workflow is separate and requires the `LUKS_PASSPHRASE` Actions secret. A successful preflight is not a successful OS build; image artifacts remain explicitly unbooted until firmware testing succeeds.

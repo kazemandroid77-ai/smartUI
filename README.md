@@ -1,3 +1,3 @@
 # smartUI
 Smart &amp; Modern Operating System
-owned and designed by: Modern Outlook
+owned and designed by: Modern Outlook ™
